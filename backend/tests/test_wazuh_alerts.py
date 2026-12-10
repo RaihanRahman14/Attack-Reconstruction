@@ -31,3 +31,17 @@ def test_alert_without_an_archived_event_is_reported_not_dropped(demo_chain, dem
         ("900199", "WS01:Microsoft-Windows-Sysmon/Operational:9999")
     ]
     assert result.unmatched[0].attack == []
+
+
+def test_non_windows_alert_does_not_crash_and_is_reported(demo_chain):
+    events = [normalize_wazuh_event(doc) for doc in demo_chain]
+    sca_alert = {
+        "timestamp": "2026-12-15T05:00:00.000+0000", "id": "1765774800.7",
+        "agent": {"id": "001", "name": "WS01"}, "location": "sca",
+        "rule": {"id": "19007", "level": 7, "description": "SCA summary"},
+    }
+
+    result = match_alerts([sca_alert], events)
+
+    assert result.seeds == []
+    assert [(a.rule_id, a.event_id) for a in result.unmatched] == [("19007", "WS01:wazuh:1765774800.7")]

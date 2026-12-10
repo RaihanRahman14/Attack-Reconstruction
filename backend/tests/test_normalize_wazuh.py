@@ -15,7 +15,8 @@ def test_process_creation_maps_to_ecs_and_a_certain_spawned_edge(record):
     assert event.ecs["@timestamp"] == "2026-12-15T03:00:00.100Z"
     assert event.ecs["event.ingested"] == "2026-12-15T03:00:00.250+0000"
     assert event.ecs["event.code"] == "1"
-    assert event.ecs["host.name"] == "WS01"
+    assert event.ecs["host.name"] == "WS01.lab.local"  # Windows `Computer` (ARCHITECTURE §3.1)
+    assert event.ecs["agent.name"] == "WS01"  # Wazuh agent: used in entity ids and alert joins
     assert event.ecs["process.entity_id"] == PS_GUID
     assert event.ecs["process.pid"] == 4242
     assert event.ecs["process.parent.entity_id"] == EXPLORER_GUID
@@ -27,6 +28,9 @@ def test_process_creation_maps_to_ecs_and_a_certain_spawned_edge(record):
         r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"
     )
     assert event.ecs["process.parent.executable"] == r"C:\Windows\explorer.exe"
+    assert event.ecs["process.hash.sha256"] == "aaaa" + "0" * 59 + "1"
+    assert event.ecs["process.pe.imphash"] == "bbbb" + "0" * 27 + "1"  # ECS: not a hash.* field
+    assert "process.hash.imphash" not in event.ecs
     assert event.raw is doc
 
     assert event.subject == PS
@@ -34,6 +38,8 @@ def test_process_creation_maps_to_ecs_and_a_certain_spawned_edge(record):
     assert entities[PS].type == "process"
     assert entities[PS].label == "powershell.exe"
     assert entities[EXPLORER].label == "explorer.exe"
+    # Entity attributes use ECS field names too (ARCHITECTURE §3.1).
+    assert entities[EXPLORER].attrs == {"process.executable": r"C:\Windows\explorer.exe"}
     assert [(e.source, e.relation, e.target, e.confidence) for e in event.edges] == [
         (EXPLORER, "spawned", PS, "certain")
     ]
@@ -88,7 +94,7 @@ def test_file_create_links_process_to_file_keyed_by_lower_cased_path(record):
     assert event.ecs["file.path"] == UPD_PATH
     entities = {e.id: e for e in event.entities}
     assert entities[UPD_FILE].label == "upd.exe"
-    assert entities[UPD_FILE].attrs == {"path": UPD_PATH}
+    assert entities[UPD_FILE].attrs == {"file.path": UPD_PATH}
     assert [(e.source, e.relation, e.target, e.confidence) for e in event.edges] == [
         (PS, "wrote", UPD_FILE, "certain")
     ]
@@ -101,11 +107,33 @@ def test_registry_value_set_links_process_to_key_and_keeps_the_value(record):
     key_id = f"registry_key:WS01:{key_path.lower()}"
     assert event.ecs["registry.path"] == key_path
     assert event.ecs["registry.data.strings"] == [UPD_PATH]
+    [key] = [e for e in event.entities if e.id == key_id]
+    assert key.attrs == {"registry.path": key_path}
     [edge] = event.edges
     assert (edge.source, edge.relation, edge.target, edge.confidence) == (
         PS, "set_value", key_id, "certain"
     )
     assert edge.attrs == {"registry.data.strings": [UPD_PATH]}
+
+
+SYSCHECK_DOC = {
+    "timestamp": "2026-12-15T03:04:00.000+0000",
+    "id": "1765767840.5555",
+    "agent": {"id": "001", "name": "WS01"},
+    "location": "syscheck",
+    "decoder": {"name": "syscheck_integrity_changed"},
+    "syscheck": {"path": "c:\\windows\\system32\\drivers\\etc\\hosts", "event": "modified"},
+}
+
+
+def test_non_windows_document_is_kept_with_its_raw_log_instead_of_crashing():
+    event = normalize_wazuh_event(SYSCHECK_DOC)
+
+    assert event.id == "WS01:wazuh:1765767840.5555"
+    assert event.raw is SYSCHECK_DOC
+    assert event.ecs["@timestamp"] == "2026-12-15T03:04:00.000+0000"
+    assert event.ecs["event.module"] == "syscheck"
+    assert event.subject is None and event.entities == [] and event.edges == []
 
 
 def test_unmapped_event_type_keeps_raw_log_and_base_fields_without_graph_pieces(record):

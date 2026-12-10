@@ -25,6 +25,9 @@ Catatan preferensi yang dinyatakan Raihan selama brainstorming. Diperbarui setia
 | 2026-12-10 | Deadline | **Demo aplikasi sebelum 2027**; **Bab 1–3 / proposal: 15 Jan 2027**; **sidang: Mei–Juni 2027** |
 | 2026-12-10 | Demo Des 2026 | **Vertical slice lewat Wazuh Indexer** (jalur utama); audiens **dosen pembimbing + internal tim** → alur berjalan lebih penting dari poles UI. Milestone lengkap: ARCHITECTURE §13 |
 | 2026-12-10 | Sigma di demo | **Ditunda ke Januari**; seed demo = alert Wazuh + pilihan manual (tag ATT&CK dari `rule.mitre.id`) |
+| 2026-12-10 | Arah traversal (demo) | **Tanpa arah** (rantai tulis→jalankan butuh arah campuran); node **`ip` dan `domain` tidak dikembangkan** (tetap tampil, tetangganya tersembunyi tapi bisa dibuka). Backward/forward sejati dibahas setelah demo |
+| 2026-12-10 | Penyimpanan case (demo) | **File JSON hasil CLI ekspor** (case mandiri & bisa diulang); **SQLite pindah ke Januari** |
+| 2026-12-10 | Hasil code review | Urutan perbaikan: yang rusak dengan data asli dulu, lalu pelanggaran aturan (YAML→UI, nama ECS, expand node tersembunyi) |
 | 2026-12-10 | Bahasa skripsi | **Inggris** (Bab 1 dikembangkan dari BACKGROUND.md) |
 | 2026-12-10 | Desain user study (RQ3) | **Within-subject + counterbalancing**: tiap peserta memakai kedua cara, dua skenario setara A/B, urutan cara & skenario diacak bergantian (4 grup) |
 

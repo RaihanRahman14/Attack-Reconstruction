@@ -25,10 +25,17 @@ def normalize_wazuh_event(doc: dict[str, Any]) -> NormalizedEvent:
         The normalized event with ECS-subset fields, raw log, subject, entities and edges.
 
     Raises:
-        KeyError: If the document lacks `agent.name` or the `data.win.system` block.
+        KeyError: If the document lacks `agent.name`.
     """
-    system = doc["data"]["win"]["system"]
-    data = {k: _unescape(v) for k, v in doc["data"]["win"].get("eventdata", {}).items()}
+    win = _win_block(doc)
+    if win is None:
+        # Not a Windows event (e.g. syscheck, SCA, rootcheck): keep it as evidence, no graph.
+        ecs = {"@timestamp": doc.get("timestamp"), "event.ingested": doc.get("timestamp"),
+               "event.module": doc.get("location"), "agent.name": doc["agent"]["name"]}
+        return NormalizedEvent(id=wazuh_event_id(doc), ecs=ecs, raw=doc)
+
+    system = win["system"]
+    data = {k: _unescape(v) for k, v in win.get("eventdata", {}).items()}
     host = doc["agent"]["name"]
     channel = system.get("channel", "")
     code = str(system.get("eventID", ""))
@@ -40,7 +47,8 @@ def normalize_wazuh_event(doc: dict[str, Any]) -> NormalizedEvent:
         "event.provider": system.get("providerName"),
         "winlog.channel": channel,
         "winlog.record_id": system.get("eventRecordID"),
-        "host.name": host,
+        "host.name": system.get("computer") or host,
+        "agent.name": host,
     }
     event = NormalizedEvent(id=wazuh_event_id(doc), ecs=ecs, raw=doc)
 
@@ -63,13 +71,24 @@ def wazuh_event_id(doc: dict[str, Any]) -> str:
         doc: A Wazuh archive or alert document.
 
     Returns:
-        '<agent name>:<channel>:<EventRecordID>'.
+        '<agent name>:<channel>:<EventRecordID>' for Windows events, otherwise
+        '<agent name>:wazuh:<Wazuh document id>'.
 
     Raises:
-        KeyError: If the document lacks `agent.name` or the `data.win.system` block.
+        KeyError: If the document lacks `agent.name`.
     """
-    system = doc["data"]["win"]["system"]
-    return f"{doc['agent']['name']}:{system.get('channel', '')}:{system.get('eventRecordID')}"
+    host = doc["agent"]["name"]
+    win = _win_block(doc)
+    if win is None:
+        return f"{host}:wazuh:{doc.get('id') or doc.get('timestamp')}"
+    system = win["system"]
+    return f"{host}:{system.get('channel', '')}:{system.get('eventRecordID')}"
+
+
+def _win_block(doc: dict[str, Any]) -> dict[str, Any] | None:
+    """The `data.win` block of a Windows eventchannel document, or None for other documents."""
+    win = (doc.get("data") or {}).get("win")
+    return win if isinstance(win, dict) and isinstance(win.get("system"), dict) else None
 
 
 def _process_creation(event: NormalizedEvent, host: str, data: dict[str, str]) -> None:
@@ -86,8 +105,11 @@ def _process_creation(event: NormalizedEvent, host: str, data: dict[str, str]) -
         ecs["user.domain"] = domain or None
     for part in (data.get("hashes") or "").split(","):
         algo, _, value = part.partition("=")
+        algo = algo.strip().lower()
         if value:
-            ecs[f"process.hash.{algo.strip().lower()}"] = value.strip().lower()
+            # ECS keeps the import hash under process.pe, not process.hash.
+            field = "process.pe.imphash" if algo == "imphash" else f"process.hash.{algo}"
+            ecs[field] = value.strip().lower()
 
     parent_guid = data.get("parentProcessGuid")
     if parent_guid:
@@ -145,7 +167,7 @@ def _registry_value_set(event: NormalizedEvent, host: str, data: dict[str, str])
     event.ecs["registry.data.strings"] = values
 
     key = Entity(f"registry_key:{host}:{path.lower()}", "registry_key",
-                 path.rsplit("\\", 1)[-1], {"path": path})
+                 path.rsplit("\\", 1)[-1], {"registry.path": path})
     event.entities.append(key)
     attrs = {"registry.data.strings": values}
     event.edges.append(Edge(event.subject, key.id, "set_value", "certain", [event.id], attrs))
@@ -170,7 +192,8 @@ def file_entity(host: str, path: str) -> Entity:
     Returns:
         The file entity; Windows paths are case-insensitive, so the id is lower-cased.
     """
-    return Entity(f"file:{host}:{path.lower()}", "file", path.rsplit("\\", 1)[-1], {"path": path})
+    return Entity(f"file:{host}:{path.lower()}", "file", path.rsplit("\\", 1)[-1],
+                  {"file.path": path})
 
 
 def _parse_query_results(value: str | None) -> list[str]:
@@ -204,7 +227,7 @@ def _process_id(host: str, guid: str) -> str:
 
 def _process_entity(host: str, guid: str, image: str | None) -> Entity:
     label = image.rsplit("\\", 1)[-1] if image else guid
-    attrs = {"executable": image} if image else {}
+    attrs = {"process.executable": image} if image else {}
     return Entity(_process_id(host, guid), "process", label, attrs)
 
 

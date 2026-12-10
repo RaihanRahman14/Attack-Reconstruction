@@ -4,6 +4,11 @@
 # Traversal does not expand through these processes; they appear as boundary nodes.
 boundary_processes: [explorer.exe, services.exe, winlogon.exe, wininit.exe, smss.exe]
 
+# Traversal reaches these entity types but does not expand through them: a shared IP or domain
+# would otherwise pull in every unrelated process that also contacted it (ARCHITECTURE §5).
+# Their other neighbours are counted as hidden; the analyst can expand them in the UI.
+leaf_entity_types: [ip, domain]
+
 allowlist:                 # not implemented yet
   processes: ['C:\ProgramData\Microsoft\Windows Defender\Platform\*\MsMpEng.exe']
   domains: ['*.windowsupdate.com', '*.microsoft.com']

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { buildMap, listEvents, type AttackMap, type EventSummary, type MapParams } from './api'
+import {
+  buildMap, getConfig, listEvents,
+  type AttackMap, type EventSummary, type MapConfigInfo, type MapParams,
+} from './api'
 import { AlertSeeds } from './AlertSeeds'
 import { AttackMapView, type Selection } from './AttackMapView'
 import { DetailPanel } from './DetailPanel'
@@ -8,10 +11,17 @@ const SYSMON_NAMES: Record<string, string> = {
   '1': 'Process create', '3': 'Network connect', '11': 'File create',
   '13': 'Registry set', '22': 'DNS query',
 }
+// Same format as backend app/config.py parse_duration.
 const DURATION = /^\d+\s*[smhd]$/
 
-function validate(params: MapParams): string | null {
-  if (!Number.isInteger(params.max_hops) || params.max_hops < 0) return 'Max hops must be 0 or more.'
+function validate(params: MapParams, limits: MapConfigInfo['limits']): string | null {
+  const { max_hops, max_nodes } = params
+  if (!Number.isInteger(max_hops) || max_hops < 0 || max_hops > limits.max_hops) {
+    return `Max hops must be a whole number from 0 to ${limits.max_hops}.`
+  }
+  if (!Number.isInteger(max_nodes) || max_nodes < 1 || max_nodes > limits.max_nodes) {
+    return `Max nodes must be a whole number from 1 to ${limits.max_nodes}.`
+  }
   for (const value of [params.window_before, params.window_after]) {
     if (!DURATION.test(value.trim())) return `Invalid duration "${value}" (use e.g. 24h, 30m, 7d).`
   }
@@ -19,32 +29,44 @@ function validate(params: MapParams): string | null {
 }
 
 export default function App() {
+  const [config, setConfig] = useState<MapConfigInfo | null>(null)
+  const [configError, setConfigError] = useState<string | null>(null)
   const [events, setEvents] = useState<EventSummary[] | null>(null)
+  const [eventsError, setEventsError] = useState<string | null>(null)
   const [seed, setSeed] = useState<string | null>(null)
-  const [params, setParams] = useState<MapParams>({ max_hops: 6, window_before: '24h', window_after: '24h' })
+  const [params, setParams] = useState<MapParams | null>(null)
   const [map, setMap] = useState<AttackMap | null>(null)
   const [building, setBuilding] = useState(false)
   const [selection, setSelection] = useState<Selection | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [mapError, setMapError] = useState<string | null>(null)
   const [onlyProcesses, setOnlyProcesses] = useState(true)
+  // Hidden nodes the analyst expanded on the current seed's map; reset when the seed changes.
+  const [expanded, setExpanded] = useState<string[]>([])
 
   useEffect(() => {
-    listEvents().then(setEvents, (e: Error) => setError(e.message))
+    getConfig().then(
+      (c) => { setConfig(c); setParams(c.defaults) },
+      (e: Error) => setConfigError(`Could not load the map settings: ${e.message}`),
+    )
+    listEvents().then(setEvents, (e: Error) => setEventsError(`Could not load events: ${e.message}`))
   }, [])
 
-  const run = useCallback(async (seedId: string, p: MapParams) => {
-    const invalid = validate(p)
+  const run = useCallback(async (
+    seedId: string, p: MapParams, limits: MapConfigInfo['limits'], expand: string[],
+  ) => {
+    const invalid = validate(p, limits)
     if (invalid) {
-      setError(invalid)
+      setMapError(invalid)
       return
     }
-    setError(null)
+    setMapError(null)
     setSelection(null)
     setBuilding(true)
     try {
-      setMap(await buildMap(seedId, p))
+      setMap(await buildMap(seedId, p, expand))
+      setExpanded(expand)
     } catch (e) {
-      setError((e as Error).message)
+      setMapError((e as Error).message)
     } finally {
       setBuilding(false)
     }
@@ -57,7 +79,11 @@ export default function App() {
 
   const pick = (id: string) => {
     setSeed(id)
-    void run(id, params)
+    if (params && config) void run(id, params, config.limits, [])
+  }
+
+  const expand = (nodeId: string) => {
+    if (seed && params && config) void run(seed, params, config.limits, [...expanded, nodeId])
   }
 
   const inputClass = 'rounded border border-axis bg-surface px-1.5 py-1'
@@ -77,7 +103,8 @@ export default function App() {
                  onChange={(e) => setOnlyProcesses(e.target.checked)} />
           process creations only
         </label>
-        {events === null && !error && <p className="text-xs text-ink-2">Loading events…</p>}
+        {events === null && !eventsError && <p className="text-xs text-ink-2">Loading events…</p>}
+        {eventsError && <p className="text-xs text-critical">{eventsError}</p>}
         {events !== null && (
           <table className="w-full border-collapse text-xs">
             <thead>
@@ -101,26 +128,40 @@ export default function App() {
         )}
 
         <h2 className="mb-2 mt-4 text-sm font-semibold">2. Limits</h2>
-        <form className="grid gap-2 text-xs"
-              onSubmit={(e) => { e.preventDefault(); if (seed) void run(seed, params) }}>
-          <label className="grid gap-0.5">Max hops
-            <input type="number" min={0} value={params.max_hops} className={inputClass}
-                   onChange={(e) => setParams({ ...params, max_hops: Number(e.target.value) })} />
-          </label>
-          <label className="grid gap-0.5">Window before
-            <input value={params.window_before} className={inputClass}
-                   onChange={(e) => setParams({ ...params, window_before: e.target.value })} />
-          </label>
-          <label className="grid gap-0.5">Window after
-            <input value={params.window_after} className={inputClass}
-                   onChange={(e) => setParams({ ...params, window_after: e.target.value })} />
-          </label>
-          <button type="submit" disabled={!seed || building}
-                  className="cursor-pointer rounded border border-axis bg-surface px-2.5 py-1.5 disabled:cursor-default disabled:opacity-50">
-            {building ? 'Building…' : 'Rebuild map'}
-          </button>
-        </form>
-        {error && <p className="mt-2 text-xs text-critical">{error}</p>}
+        {configError && <p className="text-xs text-critical">{configError}</p>}
+        {!params && !configError && <p className="text-xs text-ink-2">Loading map settings…</p>}
+        {params && config && (
+          <form className="grid gap-2 text-xs"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  if (seed) void run(seed, params, config.limits, expanded)
+                }}>
+            <label className="grid gap-0.5">Max hops
+              <input type="number" min={0} max={config.limits.max_hops} value={params.max_hops}
+                     className={inputClass}
+                     onChange={(e) => setParams({ ...params, max_hops: Number(e.target.value) })} />
+            </label>
+            <label className="grid gap-0.5">Max nodes
+              <input type="number" min={1} max={config.limits.max_nodes} value={params.max_nodes}
+                     className={inputClass}
+                     onChange={(e) => setParams({ ...params, max_nodes: Number(e.target.value) })} />
+            </label>
+            <label className="grid gap-0.5">Window before
+              <input value={params.window_before} className={inputClass}
+                     onChange={(e) => setParams({ ...params, window_before: e.target.value })} />
+            </label>
+            <label className="grid gap-0.5">Window after
+              <input value={params.window_after} className={inputClass}
+                     onChange={(e) => setParams({ ...params, window_after: e.target.value })} />
+            </label>
+            <p className="text-ink-2">Defaults from config/correlation.yaml.</p>
+            <button type="submit" disabled={!seed || building}
+                    className="cursor-pointer rounded border border-axis bg-surface px-2.5 py-1.5 disabled:cursor-default disabled:opacity-50">
+              {building ? 'Building…' : 'Rebuild map'}
+            </button>
+          </form>
+        )}
+        {mapError && <p className="mt-2 text-xs text-critical">{mapError}</p>}
       </aside>
 
       <main className="flex min-w-0 flex-col">
@@ -128,6 +169,16 @@ export default function App() {
           <>
             <div className="border-b border-grid px-4 py-2 text-xs text-ink-2">
               {map.nodes.length} nodes · {map.edges.length} edges
+              {expanded.length > 0 && (
+                <>
+                  {` · ${expanded.length} expanded `}
+                  <button type="button" disabled={building}
+                          onClick={() => seed && params && config && void run(seed, params, config.limits, [])}
+                          className="cursor-pointer text-ink underline disabled:cursor-default disabled:opacity-50">
+                    collapse all
+                  </button>
+                </>
+              )}
               {map.truncated && <strong className="text-ink"> · truncated at max nodes</strong>}
             </div>
             <AttackMapView map={map} onSelect={setSelection} />
@@ -140,7 +191,7 @@ export default function App() {
       </main>
 
       <aside className="overflow-y-auto border-l border-line bg-page p-4">
-        <DetailPanel selection={selection} />
+        <DetailPanel selection={selection} onExpand={expand} busy={building} />
       </aside>
     </div>
   )

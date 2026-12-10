@@ -1,6 +1,8 @@
 """Merge normalized events into one in-memory NetworkX graph."""
 
+import json
 from datetime import datetime, timedelta
+from typing import Any
 
 import networkx as nx
 
@@ -28,8 +30,10 @@ def build_graph(
 ) -> nx.MultiDiGraph:
     """Merge entities and edges of all events, then add inferred relations.
 
-    Identical relations collapse into one edge. Node attribute `entity` holds the Entity. Edges
-    are keyed by relation and carry `confidence`, `event_ids` (every backing event) and `attrs`.
+    Identical relations (same source, target, relation and attributes) collapse into one edge;
+    a connection to another port or a different registry value stays a separate edge. Node
+    attribute `entity` holds the Entity. Edges are keyed by edge_key and carry `relation`,
+    `confidence`, `event_ids` (every backing event) and `attrs`.
 
     Args:
         events: Normalized events of one case.
@@ -37,11 +41,27 @@ def build_graph(
             from it for the two to be linked.
 
     Returns:
-        A directed multigraph (one edge per source, target and relation).
+        A directed multigraph (one edge per source, target, relation and attributes).
     """
     graph = _merge_events(events)
     _link_written_files_to_processes(graph, events, file_exec_max_delay)
     return graph
+
+
+def edge_key(relation: str, attrs: dict[str, Any]) -> str:
+    """Key of an edge between two nodes: the relation plus its attributes, if any.
+
+    Args:
+        relation: Relation name, e.g. 'connected_to'.
+        attrs: Edge attributes (JSON-serialisable ECS values).
+
+    Returns:
+        'connected_to' with no attributes, else e.g.
+        'connected_to{"destination.port":8080,"network.transport":"tcp"}'.
+    """
+    if not attrs:
+        return relation
+    return relation + json.dumps(attrs, sort_keys=True, separators=(",", ":"), default=str)
 
 
 def _merge_events(events: list[NormalizedEvent]) -> nx.MultiDiGraph:
@@ -50,11 +70,11 @@ def _merge_events(events: list[NormalizedEvent]) -> nx.MultiDiGraph:
         for entity in event.entities:
             _add_entity(graph, entity)
         for edge in event.edges:
-            if graph.has_edge(edge.source, edge.target, key=edge.relation):
-                data = graph.edges[edge.source, edge.target, edge.relation]
-                data["event_ids"].extend(edge.event_ids)
+            key = edge_key(edge.relation, edge.attrs)
+            if graph.has_edge(edge.source, edge.target, key=key):
+                graph.edges[edge.source, edge.target, key]["event_ids"].extend(edge.event_ids)
             else:
-                graph.add_edge(edge.source, edge.target, key=edge.relation,
+                graph.add_edge(edge.source, edge.target, key=key, relation=edge.relation,
                                confidence=edge.confidence, event_ids=list(edge.event_ids),
                                attrs=dict(edge.attrs))
     return graph
@@ -72,20 +92,22 @@ def _link_written_files_to_processes(
     for event in events:
         if event.ecs.get("event.code") != "1" or not event.ecs.get("process.executable"):
             continue
-        file_id = file_entity(event.ecs["host.name"], event.ecs["process.executable"]).id
+        # Entity ids use the Wazuh agent name (see wazuh_event.normalize_wazuh_event).
+        file_id = file_entity(event.ecs["agent.name"], event.ecs["process.executable"]).id
         if file_id not in graph:
             continue
         started = times[event.id]
         writes = [
             write_id
-            for _, _, relation, data in graph.in_edges(file_id, keys=True, data=True)
-            if relation == "wrote"
+            for _, _, data in graph.in_edges(file_id, data=True)
+            if data["relation"] == "wrote"
             for write_id in data["event_ids"]
             if timedelta(0) <= started - times[write_id] <= max_delay
         ]
         if writes:
             latest = max(writes, key=times.__getitem__)
-            graph.add_edge(event.subject, file_id, key="executed", confidence="inferred",
+            graph.add_edge(event.subject, file_id, key=edge_key("executed", {}),
+                           relation="executed", confidence="inferred",
                            event_ids=[latest, event.id], attrs={})
 
 

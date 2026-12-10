@@ -20,6 +20,7 @@ Host `WS01`, all times UTC, 15 Dec 2026 unless noted.
 | 1009 | 1 | `explorer.exe` starts `notepad.exe` | no (noise) |
 | 1010 | 3 | `svchost.exe` connects to 13.107.4.50:443 | no (noise) |
 | 1012 | 5 | powershell terminates (event type not mapped yet) | — |
+| 1013 | 3 | `msedge.exe` connects to the same 203.0.113.5:443 (03:20) | no (shared IP; hidden behind the IP node until expanded) |
 
 `demo_alerts.json` is **hand-made** in the shape of `wazuh-alerts-*` documents. Rule ids
 `9001xx` are placeholders, not real Wazuh ruleset ids; the Pentester replaces this file with real

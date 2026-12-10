@@ -21,7 +21,7 @@ interface Tooltip { x: number; y: number; text: string }
 function nodeLabel(n: MapNode): string {
   const lines = [n.label]
   if (n.attack.length > 0) lines.push(`⚑ ${n.attack.map((t) => t.technique_id).join(' · ')}`)
-  if (n.boundary && n.hidden_neighbors > 0) lines.push(`+${n.hidden_neighbors} hidden`)
+  if (n.hidden_neighbors > 0) lines.push(`+${n.hidden_neighbors} hidden`)
   return lines.join('\n')
 }
 

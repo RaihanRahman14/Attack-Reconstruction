@@ -92,21 +92,25 @@ the first letter, e.g. `data.win.eventdata.processGuid`). These go into the fiel
 
 ## 6. Export a sample (target: 17 Dec)
 
-Export the chain's time window (plus ~15 min before/after for noise) and put it in
-`backend/tests/fixtures/wazuh/` (anonymise usernames if needed):
+Export the chain's time window (plus ~15 min before/after for noise) with the app's export
+CLI. It pulls `wazuh-archives-*` and `wazuh-alerts-*` for one host (scroll API, so no 10,000-hit
+limit) and writes `archives.json`, `alerts.json` and `case.json`:
 
 ```bash
-curl -k -u "$WAZUH_RO_USER:$WAZUH_RO_PASS" \
-  "https://<indexer>:9200/wazuh-archives-*/_search" \
-  -H 'Content-Type: application/json' -d '{
-    "size": 10000,
-    "sort": [{"timestamp": "asc"}],
-    "query": {"bool": {"filter": [
-      {"term": {"agent.name": "WS01"}},
-      {"range": {"timestamp": {"gte": "<start UTC>", "lte": "<end UTC>"}}}
-    ]}}
-  }' > archives-sample.json
+# Set the read-only credentials from step 3.6 as environment variables
+# (full list in backend/app/adapters/wazuh.py):
+#   WAZUH_INDEXER_URL, WAZUH_INDEXER_USER, WAZUH_INDEXER_PASSWORD,
+#   WAZUH_INDEXER_CA (root CA path) or WAZUH_INDEXER_VERIFY=false (lab only)
+cd backend
+.venv/Scripts/python -m app.adapters.wazuh_export --host WS01 \
+  --start <start UTC, e.g. 2026-12-17T02:45:00Z> --end <end UTC> --out ../cases/ws01-demo
 ```
 
-Do the same for `wazuh-alerts-*` (→ `alerts-sample.json`). More than 10,000 hits → use the
-`search_after` or scroll API instead of `size`.
+The window is about when events *happened* (`systemTime`). Wazuh's `timestamp` is when it
+*received* them, so the export queries 15 minutes more on each side and then filters on event
+time. If the VM was paused or offline during the attack, raise it, e.g. `--margin 2h`.
+
+Then run the API on the real case:
+`AM_CASE_FILE=../cases/ws01-demo/archives.json AM_ALERTS_FILE=../cases/ws01-demo/alerts.json`.
+`cases/` is git-ignored (real lab logs). Copy a small, anonymised slice into
+`backend/tests/fixtures/wazuh/` to replace the hand-made fixtures.

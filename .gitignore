@@ -12,6 +12,9 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 
+# Exported cases contain real lab logs
+cases/
+
 # Browser-test artefacts (Playwright screenshots/snapshots)
 .playwright-mcp/
 

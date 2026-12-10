@@ -17,12 +17,12 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from app.config import MapConfig, load_config, parse_duration
+from app.config import MapConfig, format_duration, load_config, parse_duration
 from app.correlate.attack_map import AttackMap, build_attack_map
 from app.model import NormalizedEvent
 from app.normalize.wazuh_event import normalize_wazuh_event
@@ -51,14 +51,21 @@ class Case:
     alerts: AlertMatch
 
 
+MAX_HOPS_LIMIT = 50
+MAX_NODES_LIMIT = 10_000
+
+
 class MapRequest(BaseModel):
     """Seed plus optional per-map overrides of the YAML defaults."""
 
     seed_event_id: str = Field(min_length=1, max_length=512)
-    max_hops: int | None = Field(default=None, ge=0, le=50)
-    max_nodes: int | None = Field(default=None, ge=1, le=10_000)
+    max_hops: int | None = Field(default=None, ge=0, le=MAX_HOPS_LIMIT)
+    max_nodes: int | None = Field(default=None, ge=1, le=MAX_NODES_LIMIT)
     window_before: str | None = Field(default=None, max_length=16)  # e.g. "24h"
     window_after: str | None = Field(default=None, max_length=16)
+    # Hidden (boundary or leaf) node ids the analyst chose to expand.
+    expand: list[Annotated[str, Field(min_length=1, max_length=512)]] = Field(
+        default_factory=list, max_length=500)
 
 
 def create_app(cases: dict[str, CaseSource], config_dir: Path) -> FastAPI:
@@ -88,6 +95,19 @@ def create_app(cases: dict[str, CaseSource], config_dir: Path) -> FastAPI:
         if case_id not in loaded:
             raise HTTPException(404, f"unknown case: {case_id}")
         return loaded[case_id]
+
+    @api.get("/api/config")
+    def get_config() -> dict[str, Any]:
+        """Map defaults from the YAML config and the bounds a map request accepts."""
+        return {
+            "defaults": {
+                "max_hops": config.max_hops,
+                "max_nodes": config.max_nodes,
+                "window_before": format_duration(config.window_before),
+                "window_after": format_duration(config.window_after),
+            },
+            "limits": {"max_hops": MAX_HOPS_LIMIT, "max_nodes": MAX_NODES_LIMIT},
+        }
 
     @api.get("/api/cases")
     def list_cases() -> list[dict[str, Any]]:
@@ -130,7 +150,8 @@ def create_app(cases: dict[str, CaseSource], config_dir: Path) -> FastAPI:
             raise HTTPException(422, str(error)) from error
         try:
             attack_map = build_attack_map(list(case.events.values()), request.seed_event_id,
-                                          map_config, alerts=case.alerts.seeds)
+                                          map_config, alerts=case.alerts.seeds,
+                                          expand=frozenset(request.expand))
         except KeyError as error:
             raise HTTPException(422, f"cannot use this event as a seed: {error}") from error
         return _map_json(attack_map)
@@ -195,7 +216,7 @@ def _map_json(attack_map: AttackMap) -> dict[str, Any]:
     ]
     edges = [
         {
-            "id": f"{e.source}|{e.relation}|{e.target}",
+            "id": e.key,
             "source": e.source,
             "target": e.target,
             "relation": e.relation,

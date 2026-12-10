@@ -39,6 +39,27 @@ def test_map_endpoint_returns_a_graph_the_frontend_can_render():
     assert event["raw"]["data"]["win"]["system"]["eventID"] == "3"
 
 
+def test_map_request_can_expand_a_hidden_node():
+    client = make_client()
+    ip = "ip:203.0.113.5"
+
+    before = client.post("/api/cases/demo/map", json={"seed_event_id": SEED}).json()
+    after = client.post("/api/cases/demo/map",
+                        json={"seed_event_id": SEED, "expand": [ip]}).json()
+
+    assert next(n for n in before["nodes"] if n["id"] == ip)["hidden_neighbors"] == 1
+    assert len(after["nodes"]) == len(before["nodes"]) + 1  # msedge.exe now shown
+
+
+def test_config_endpoint_gives_the_ui_the_yaml_defaults_and_the_request_limits():
+    body = make_client().get("/api/config").json()
+
+    # Values from config/correlation.yaml; limits from MapRequest validation.
+    assert body["defaults"] == {"max_hops": 6, "max_nodes": 500,
+                                "window_before": "24h", "window_after": "24h"}
+    assert body["limits"] == {"max_hops": 50, "max_nodes": 10_000}
+
+
 def test_seeds_endpoint_lists_alert_seeds_and_reports_unmatched_alerts():
     body = make_client().get("/api/cases/demo/seeds").json()
 

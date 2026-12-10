@@ -3,8 +3,15 @@ import { getEvent, type EventDetail } from './api'
 import type { Selection } from './AttackMapView'
 import { NODE_STYLE } from './nodeStyle'
 
+interface DetailPanelProps {
+  selection: Selection | null
+  /** Rebuild the map with this hidden (boundary or leaf) node expanded. */
+  onExpand: (nodeId: string) => void
+  busy: boolean
+}
+
 // Detail panel: node attributes, or an edge's backing events with ECS fields and the raw log.
-export function DetailPanel({ selection }: { selection: Selection | null }) {
+export function DetailPanel({ selection, onExpand, busy }: DetailPanelProps) {
   if (!selection) {
     return <p className="text-sm text-ink-2">Click a node or an edge to see its details and raw logs.</p>
   }
@@ -16,8 +23,14 @@ export function DetailPanel({ selection }: { selection: Selection | null }) {
         <p className="mt-1 text-xs text-ink-2">
           {NODE_STYLE[node.type]?.name ?? node.type}
           {node.seed && ' · seed'}
-          {node.boundary && ` · boundary, ${node.hidden_neighbors} hidden neighbour(s)`}
+          {node.boundary && ' · boundary (system process, not expanded)'}
         </p>
+        {node.hidden_neighbors > 0 && (
+          <button type="button" disabled={busy} onClick={() => onExpand(node.id)}
+                  className="mt-2 cursor-pointer rounded border border-axis bg-surface px-2.5 py-1 text-xs hover:bg-hover disabled:cursor-default disabled:opacity-50">
+            Expand {node.hidden_neighbors} hidden neighbour{node.hidden_neighbors > 1 ? 's' : ''}
+          </button>
+        )}
         {node.attack.length > 0 && (
           <section className="mt-3">
             <h3 className="text-xs font-semibold">

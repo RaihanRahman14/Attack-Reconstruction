@@ -21,6 +21,7 @@ class MapConfig:
     max_nodes: int = 500
     file_exec_max_delay: timedelta = timedelta(hours=24)
     boundary_processes: frozenset[str] = field(default_factory=frozenset)
+    leaf_entity_types: frozenset[str] = field(default_factory=frozenset)
 
 
 def parse_duration(value: str) -> timedelta:
@@ -39,6 +40,29 @@ def parse_duration(value: str) -> timedelta:
     if not match:
         raise ValueError(f"invalid duration: {value!r} (expected e.g. '24h', '5s')")
     return timedelta(**{_UNITS[match.group(2)]: int(match.group(1))})
+
+
+def format_duration(value: timedelta) -> str:
+    """Write a duration in the YAML form, in whole hours, minutes or seconds ('24h', not '1440m').
+
+    Days are not used, so a 24h window reads back as '24h' (the form correlation.yaml uses).
+
+    Args:
+        value: A non-negative whole number of seconds.
+
+    Returns:
+        The duration as e.g. '24h', '168h', '90m' or '5s'.
+
+    Raises:
+        ValueError: If the duration is negative or has a fraction of a second.
+    """
+    seconds = value.total_seconds()
+    if seconds < 0 or seconds != int(seconds):
+        raise ValueError(f"cannot write {value!r} as a whole-unit duration")
+    for unit, size in (("h", 3_600), ("m", 60)):
+        if seconds and seconds % size == 0:
+            return f"{int(seconds // size)}{unit}"
+    return f"{int(seconds)}s"
 
 
 def load_config(config_dir: Path) -> MapConfig:
@@ -68,4 +92,5 @@ def load_config(config_dir: Path) -> MapConfig:
         max_nodes=int(traversal["max_nodes"]),
         file_exec_max_delay=parse_duration(correlation["inferred_matching"]["file_exec_max_delay"]),
         boundary_processes=frozenset(p.lower() for p in pruning.get("boundary_processes", [])),
+        leaf_entity_types=frozenset(pruning.get("leaf_entity_types", [])),
     )

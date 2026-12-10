@@ -164,6 +164,12 @@ Direction convention: every relation points **from the acting process to its obj
 - **Matching:** certain **and** inferred relations, each edge labelled with confidence.
 - **Limits:** max hops, time window around the seed, max nodes — **defaults in YAML, adjustable by the analyst in the UI.**
 - **Algorithm:** rule-based graph traversal (BFS). No ML.
+- **Direction in the demo — Decided (10 Dec 2026):** traversal ignores edge direction, because
+  chains such as `A —wrote→ file ←executed— B` need mixed directions. To stop shared
+  infrastructure from pulling in unrelated processes, **`ip` and `domain` nodes are not expanded**
+  (leaf types in `config/pruning.yaml`): they are shown, their other neighbours are counted as
+  hidden and can be expanded by the analyst. True backward/forward modes with per-relation
+  direction rules are revisited after the demo.
 
 ### 5.1 Relation keys
 
@@ -208,10 +214,13 @@ logon_linking:
 |---|---|
 | **System boundary** | Backward traversal stops at known system processes (e.g. `explorer.exe`, `services.exe`, `winlogon.exe`); shown as a boundary node, not expanded. Forward expansion from them is limited. |
 | **Static allowlist** | Known-benign processes / files / domains (e.g. Windows Update, Defender `MsMpEng.exe`, Microsoft domains) are excluded. |
-| **Aggregation** | Repeated identical relations collapse into one edge with a count (e.g. 300 connections → `×300`); bulk files in Temp collapse into a group node. |
+| **Leaf entity types** | `ip` and `domain` nodes are shown but not expanded (see §5, "Direction in the demo"), so a shared IP does not pull in every process that contacted it. |
+| **Aggregation** | Repeated identical relations collapse into one edge with a count (e.g. 300 connections → `×300`); bulk files in Temp collapse into a group node. "Identical" means same source, target, relation **and edge attributes**: a connection to port 443 and one to port 8080 of the same IP stay two edges, as do two different registry values. |
 
-- Pruned nodes are **hidden but expandable** in the UI (never deleted).
-- Boundary list and allowlist live in **`config/pruning.yaml`**.
+- Pruned nodes are **hidden but expandable** in the UI (never deleted): a boundary or leaf node
+  shows "+N hidden", and its detail panel has an *Expand* button that rebuilds the map with that
+  node expanded (`expand` in the map request). Expanded nodes reset when the seed changes.
+- Boundary list, leaf entity types and allowlist live in **`config/pruning.yaml`**.
 
 ```yaml
 # config/pruning.yaml (proposal)
@@ -380,10 +389,18 @@ Scope *(proposal)*:
 - One Atomic Red Team chain, e.g. PowerShell download → file written → Run key (T1547.001) →
   outbound connection.
 - Pipeline: `wazuh` adapter (Indexer query by host + time window) → normalize Sysmon 1/3/11/13/22 →
-  SQLite → seed from **Wazuh alerts + manual pick** → BFS both directions (certain edges +
+  case files → seed from **Wazuh alerts + manual pick** → BFS both directions (certain edges +
   file→exec inferred) → system-boundary pruning → ATT&CK from Wazuh `rule.mitre.id` →
   Cytoscape attack map with detail panel and raw log.
-- Not in the demo: Sigma (**Decided:** deferred to January; demo seeds come from Wazuh alerts +
+- **Case storage in the demo — Decided (10 Dec 2026):** the export CLI
+  (`python -m app.adapters.wazuh_export`) writes a self-contained case folder (`archives.json`,
+  `alerts.json`, `case.json`) that the API loads into memory. It is already reproducible and
+  independent of Wazuh retention; the SQLite store (§8) moves to January. The export window is
+  about **event time**: the Indexer is queried on receive time (`timestamp`) widened by
+  `--margin` (default 15m) and documents are then kept by `data.win.system.systemTime`, so
+  events Wazuh received late are not lost and events that only *arrived* in the window are
+  left out.
+- Not in the demo: SQLite store (see above), Sigma (**Decided:** deferred to January; demo seeds come from Wazuh alerts +
   manual pick — the Pentester checks that the demo chain raises Wazuh alerts), Zeek, `.evtx`,
   timeline, case export, pattern rules.
 
