@@ -15,7 +15,8 @@ layout, oxlint.
 | `npm run build` | Type-check (`tsc -b`) and build to `dist/` |
 | `npm run lint` | oxlint |
 
-The backend must be running for the UI to load data.
+The backend must be running for the UI to load data. Usually you start both from the repository
+root with `python run.py` (see the [project README](../README.md#getting-started)).
 
 ## Source layout
 

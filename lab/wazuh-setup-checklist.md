@@ -110,7 +110,7 @@ The window is about when events *happened* (`systemTime`). Wazuh's `timestamp` i
 *received* them, so the export queries 15 minutes more on each side and then filters on event
 time. If the VM was paused or offline during the attack, raise it, e.g. `--margin 2h`.
 
-Then run the API on the real case:
-`AM_CASE_FILE=../cases/ws01-demo/archives.json AM_ALERTS_FILE=../cases/ws01-demo/alerts.json`.
+Then start the app on the real case, from the repository root: `python run.py --case cases/ws01-demo`
+(stop it with Ctrl+C or `python run.py stop`).
 `cases/` is git-ignored (real lab logs). Copy a small, anonymised slice into
 `backend/tests/fixtures/wazuh/` to replace the hand-made fixtures.

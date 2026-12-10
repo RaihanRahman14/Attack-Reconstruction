@@ -15,6 +15,9 @@ __pycache__/
 # Exported cases contain real lab logs
 cases/
 
+# run.py state (running launcher, stop requests)
+.run/
+
 # Browser-test artefacts (Playwright screenshots/snapshots)
 .playwright-mcp/
 
