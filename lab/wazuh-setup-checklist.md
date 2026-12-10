@@ -2,7 +2,8 @@
 
 Owner: Security Engineer. Goal: by **17 Dec 2026**, raw Sysmon events from one Windows VM are
 searchable in `wazuh-archives-*` and a sample has been exported for the correlation/frontend work.
-Scope of the demo: `docs/ARCHITECTURE.md` §13.1.
+Scope of the demo: [Resources/ARCHITECTURE.md](../Resources/ARCHITECTURE.md) §13.1. Task list
+with due dates: [Resources/TASKS.md](../Resources/TASKS.md) (SE-1 to SE-4).
 
 Tick each box and write the actual value (version, hash, hostname) next to it: the thesis needs
 these values for reproducibility.
@@ -63,14 +64,16 @@ these values for reproducibility.
 - [ ] **3.5** Archives are large: set an index retention policy for `wazuh-archives-*`
       (e.g. 30 days) and check free disk space: `____ GB`.
 - [ ] **3.6** Create a **read-only** indexer user/role for the app (read on `wazuh-archives-*` and
-      `wazuh-alerts-*` only). Store its credentials in `.env`, never in code or git.
+      `wazuh-alerts-*` only). Keep its credentials out of code and git (password manager); the
+      export CLI reads them from environment variables (step 6), not from a `.env` file.
 - [ ] **3.7** Indexer API reachable from the dev machine: `https://<indexer>:9200` (record host/port: `____`).
 
 ## 4. Field-name check (input for normalization)
 
 On one real archived event of each type, record the exact field names (Wazuh usually lower-cases
 the first letter, e.g. `data.win.eventdata.processGuid`). These go into the field mapping in
-`docs/ARCHITECTURE.md` §3.1.
+`Resources/ARCHITECTURE.md` §3.1. Compare them with the hand-made demo case
+(`backend/tests/fixtures/wazuh/demo_chain.json`) and write any difference below the table.
 
 | Sysmon ID | Fields to confirm |
 |---|---|
@@ -86,7 +89,7 @@ the first letter, e.g. `data.win.eventdata.processGuid`). These go into the fiel
 - [ ] Pentester runs the demo chain (e.g. PowerShell download → file written → Run key → outbound
       connection) and records ground truth: commands, start/end time (UTC), host.
 - [ ] Every step is visible in `wazuh-archives-*`. Missing step → add a small, documented include
-      rule in `lab/sysmon/` (see `docs/ARCHITECTURE.md` §2) and re-run.
+      rule in `lab/sysmon/` (see `Resources/ARCHITECTURE.md` §2) and re-run.
 - [ ] At least one step raises a Wazuh alert in `wazuh-alerts-*` with `rule.mitre.id` (needed as a
       demo seed).
 

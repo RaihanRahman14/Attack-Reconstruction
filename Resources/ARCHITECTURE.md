@@ -406,9 +406,11 @@ Scope *(proposal)*:
 
 | Member | Demo tasks |
 |---|---|
-| Security Engineer | VM + Sysmon + Wazuh archives (week 1, critical path), `wazuh` adapter, normalization, SQLite |
+| Security Engineer | VM + Sysmon + Wazuh archives (week 1, critical path), read-only Indexer user, field-name check against the demo fixture, real sample export (17 Dec). The `wazuh` adapter and normalization were built on fixture data for the demo (10 Dec); the Security Engineer reviews and owns them (§12). SQLite moved to January (above). |
 | Pentester | Attack chain, ground truth, check that Wazuh raises alerts with `rule.mitre.id` for it |
-| Raihan | BFS + boundary pruning (on fixture data until lab data exists), FastAPI `/map`, frontend map |
+| Raihan | BFS + boundary pruning, FastAPI `/map`, frontend map (done on fixture data, 10 Dec); run on the real case, demo script |
+
+Detailed, dated tasks with "done when" criteria and status: **[TASKS.md](TASKS.md)**.
 
 Risk: Wazuh archive setup and field mapping can take a week. Mitigation: Raihan builds against a
 small hand-made fixture in the Wazuh archive JSON shape; the Security Engineer exports a real
