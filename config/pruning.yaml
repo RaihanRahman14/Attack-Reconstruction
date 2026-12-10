@@ -1,0 +1,13 @@
+# Noise pruning (docs/ARCHITECTURE.md §6). Content curated by the Security Engineer.
+# Pruning hides, it never deletes: hidden neighbours stay expandable in the UI.
+
+# Traversal does not expand through these processes; they appear as boundary nodes.
+boundary_processes: [explorer.exe, services.exe, winlogon.exe, wininit.exe, smss.exe]
+
+allowlist:                 # not implemented yet
+  processes: ['C:\ProgramData\Microsoft\Windows Defender\Platform\*\MsMpEng.exe']
+  domains: ['*.windowsupdate.com', '*.microsoft.com']
+
+aggregation:               # repeated identical relations are already merged with a count
+  min_repeat: 5            # not implemented yet (Temp-folder group nodes)
+  group_folders: ['%TEMP%', 'C:\Windows\Temp']

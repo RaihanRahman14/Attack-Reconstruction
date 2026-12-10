@@ -1,0 +1,17 @@
+.env
+
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+.mcp.json
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Browser-test artefacts (Playwright screenshots/snapshots)
+.playwright-mcp/
+

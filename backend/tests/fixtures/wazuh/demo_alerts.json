@@ -1,0 +1,52 @@
+[
+  {
+    "timestamp": "2026-12-15T03:00:00.400+0000",
+    "id": "1765767600.1001",
+    "location": "EventChannel",
+    "agent": {"id": "001", "name": "WS01"},
+    "rule": {"id": "900101", "level": 12,
+             "description": "PowerShell download cradle executed",
+             "groups": ["windows", "sysmon", "sysmon_eid1_detections"],
+             "mitre": {"id": ["T1059.001", "T1105"],
+                       "technique": ["PowerShell", "Ingress Tool Transfer"],
+                       "tactic": ["Execution", "Command and Control"]}},
+    "data": {"win": {
+      "system": {"providerName": "Microsoft-Windows-Sysmon", "eventID": "1", "eventRecordID": "1001",
+                 "channel": "Microsoft-Windows-Sysmon/Operational", "computer": "WS01.lab.local",
+                 "systemTime": "2026-12-15T03:00:00.1000000Z"},
+      "eventdata": {"processGuid": "{a1a1a1a1-0001-0000-0000-000000000001}"}
+    }}
+  },
+  {
+    "timestamp": "2026-12-15T03:00:03.400+0000",
+    "id": "1765767603.1005",
+    "location": "EventChannel",
+    "agent": {"id": "001", "name": "WS01"},
+    "rule": {"id": "900113", "level": 10,
+             "description": "Registry Run key value set to a user-writable path",
+             "groups": ["windows", "sysmon", "sysmon_eid13_detections"],
+             "mitre": {"id": ["T1547.001"],
+                       "technique": ["Registry Run Keys / Startup Folder"],
+                       "tactic": ["Persistence", "Privilege Escalation"]}},
+    "data": {"win": {
+      "system": {"providerName": "Microsoft-Windows-Sysmon", "eventID": "13", "eventRecordID": "1005",
+                 "channel": "Microsoft-Windows-Sysmon/Operational", "computer": "WS01.lab.local",
+                 "systemTime": "2026-12-15T03:00:03.0000000Z"},
+      "eventdata": {"processGuid": "{a1a1a1a1-0001-0000-0000-000000000001}"}
+    }}
+  },
+  {
+    "timestamp": "2026-12-15T04:00:00.000+0000",
+    "id": "1765771200.9999",
+    "location": "EventChannel",
+    "agent": {"id": "001", "name": "WS01"},
+    "rule": {"id": "900199", "level": 8,
+             "description": "Alert whose event is missing from the archive export",
+             "groups": ["windows", "sysmon"]},
+    "data": {"win": {
+      "system": {"providerName": "Microsoft-Windows-Sysmon", "eventID": "1", "eventRecordID": "9999",
+                 "channel": "Microsoft-Windows-Sysmon/Operational", "computer": "WS01.lab.local",
+                 "systemTime": "2026-12-15T04:00:00.0000000Z"}
+    }}
+  }
+]

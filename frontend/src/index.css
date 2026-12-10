@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+/* Dark theme first (chrome & ink from the dataviz reference palette, dark column).
+   A light theme can be added later as a second, separately validated set. */
+@theme {
+  --color-surface: #191919;
+  --color-page: #0b0b0b;
+  --color-ink: #efefef;
+  --color-ink-2: #9c9c9c;
+  --color-grid: #303030;
+  --color-axis: #474747;
+  --color-line: rgb(255 255 255 / 0.1);
+  --color-hover: rgb(255 255 255 / 0.05);
+  --color-selected: #0e3d7e;
+  --color-critical: #dc3c3d;
+  --color-process: #338ced;
+  --color-network: #e76624;
+  --color-host: #00a888;
+  --color-boundary: #6b6b6b;
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+}

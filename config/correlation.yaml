@@ -1,0 +1,13 @@
+# Correlation defaults (docs/ARCHITECTURE.md §5.2). Analysts can override these per map in the UI.
+traversal:
+  direction: both          # only "both" is implemented so far (backward | forward planned)
+  max_hops: 6
+  time_window: { before: 24h, after: 24h }
+  max_nodes: 500
+inferred_matching:
+  file_exec_max_delay: 24h
+  zeek_conn_time_tolerance: 5s       # not implemented yet (Zeek is after the demo)
+  powershell_pid_time_tolerance: 2s  # not implemented yet
+logon_linking:                       # not implemented yet (needs Security 4624)
+  boot_markers: ["security:4608", "sysmon:4"]
+  ignore_logon_ids: ["0x3e7", "0x3e5", "0x3e4"]
